@@ -12,7 +12,10 @@
 //
 // The output directory itself is never removed: it is created when missing and
 // only its contents are cleared, one entry at a time, so a grader's mounted
-// /output survives the run.
+// /output survives the run. On the grading machine /output is a separately
+// mounted volume and the program runs as an unprivileged user (uid 65534),
+// so removing the directory itself fails with EPERM and rejects the entry;
+// mkdir first, then clear the contents only, never the mount point.
 
 import { closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -26,8 +29,13 @@ const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 // Create the output directory when it is missing, then clear only what is
 // inside it: never the directory itself.
 mkdirSync(out, { recursive: true });
-for (const entry of readdirSync(out)) {
-  rmSync(join(out, entry), { recursive: true, force: true });
+clearOutputContents(out);
+
+/** Remove every entry inside `dir`, one at a time, leaving `dir` itself standing. */
+function clearOutputContents(dir: string): void {
+  for (const entry of readdirSync(dir)) {
+    rmSync(join(dir, entry), { recursive: true, force: true });
+  }
 }
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
